@@ -1,4 +1,4 @@
-# Speak Up, Safe Child (குழந்தை குரல்)
+# Speak Up, Safe Child 
 Voice-first tool: a bystander who finds a child alone speaks in Tamil, Hindi or English, answers four spoken questions, and gets a structured report plus spoken safety guidance. Sending to Childline 1098 / district office is SIMULATED.
 
 ## Run
