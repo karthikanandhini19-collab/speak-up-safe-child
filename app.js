@@ -1,0 +1,246 @@
+// Speak Up, Safe Child - voice-first child reporting prototype.
+// No keys needed: browser speech recognition + synthesis, rule-based extraction.
+
+const L = {
+  en: {
+    code: 'en-IN',
+    greet: 'Tap the microphone. I will ask four short questions.',
+    q: ['Where are you? Say the place or a landmark.',
+        'How many children are there, and about how old?',
+        'Is any child hurt or unwell?',
+        'Are the children safe right now?'],
+    fields: ['Location', 'Children', 'Condition', 'Safe now'],
+    unclear: 'Sorry, I did not catch that. Please say it again.',
+    unclearTag: 'unclear',
+    urgent: 'This sounds urgent. Please call 112 or 1098 right now.',
+    confirm: 'Please check the summary. Is it correct? Say yes or no.',
+    yes: ['yes', 'correct', 'right', 'yeah'],
+    no: ['no', 'wrong', 'not'],
+    done: 'Your report is ready. Reference number: ',
+    sent: 'Simulated: sent to Childline 1098 / District Child Protection Office',
+    guide: 'Stay with the children. Keep them warm and calm. Do not take them far or give medicine. Wait for officials.',
+    heard: 'Heard',
+  },
+  ta: {
+    code: 'ta-IN',
+    greet: 'மைக்கை தட்டுங்கள். நான் நான்கு சிறிய கேள்விகள் கேட்பேன்.',
+    q: ['நீங்கள் எங்கே இருக்கிறீர்கள்? இடம் அல்லது அடையாளத்தைச் சொல்லுங்கள்.',
+        'எத்தனை குழந்தைகள் இருக்கிறார்கள்? எத்தனை வயது இருக்கும்?',
+        'ஏதாவது குழந்தைக்கு அடிபட்டதா அல்லது உடல்நலம் சரியில்லையா?',
+        'குழந்தைகள் இப்போது பாதுகாப்பாக இருக்கிறார்களா?'],
+    fields: ['இடம்', 'குழந்தைகள்', 'நிலை', 'பாதுகாப்பு'],
+    unclear: 'மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்.',
+    unclearTag: 'தெளிவில்லை',
+    urgent: 'இது அவசரம் போல் தெரிகிறது. உடனே 112 அல்லது 1098 அழையுங்கள்.',
+    confirm: 'சுருக்கத்தைப் பாருங்கள். சரியா? ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+    yes: ['ஆம்', 'ஆமா', 'சரி', 'yes'],
+    no: ['இல்லை', 'தவறு', 'no'],
+    done: 'உங்கள் அறிக்கை தயார். குறிப்பு எண்: ',
+    sent: 'மாதிரி: சைல்டுலைன் 1098 / மாவட்ட குழந்தை பாதுகாப்பு அலுவலகத்திற்கு அனுப்பப்பட்டது',
+    guide: 'குழந்தைகளுடன் இருங்கள். அவர்களை சூடாகவும் அமைதியாகவும் வைத்திருங்கள். தொலைவில் அழைத்துச் செல்லாதீர்கள். மருந்து கொடுக்காதீர்கள். அதிகாரிகள் வரும் வரை காத்திருங்கள்.',
+    heard: 'கேட்டது',
+  },
+  hi: {
+    code: 'hi-IN',
+    greet: 'माइक दबाइए। मैं चार छोटे सवाल पूछूँगा।',
+    q: ['आप कहाँ हैं? जगह या कोई पहचान बताइए।',
+        'कितने बच्चे हैं और उम्र लगभग कितनी है?',
+        'क्या किसी बच्चे को चोट लगी है या तबीयत ठीक नहीं है?',
+        'क्या बच्चे अभी सुरक्षित हैं?'],
+    fields: ['जगह', 'बच्चे', 'हालत', 'सुरक्षित'],
+    unclear: 'माफ़ कीजिए, समझ नहीं आया। फिर से बोलिए।',
+    unclearTag: 'अस्पष्ट',
+    urgent: 'यह जरूरी लग रहा है। अभी 112 या 1098 पर कॉल कीजिए।',
+    confirm: 'सारांश देखिए। क्या सही है? हाँ या नहीं बोलिए।',
+    yes: ['हाँ', 'हां', 'सही', 'yes'],
+    no: ['नहीं', 'गलत', 'no'],
+    done: 'आपकी रिपोर्ट तैयार है। संदर्भ संख्या: ',
+    sent: 'नकली: चाइल्डलाइन 1098 / जिला बाल संरक्षण कार्यालय को भेजा गया',
+    guide: 'बच्चों के साथ रुकिए। उन्हें गर्म और शांत रखिए। दूर मत ले जाइए, दवा मत दीजिए। अधिकारियों का इंतज़ार कीजिए।',
+    heard: 'सुना',
+  },
+};
+
+// Words that suggest injury or danger (all three languages) -> show emergency banner.
+const DANGER = ['hurt', 'blood', 'bleed', 'injur', 'unconscious', 'sick', 'fever', 'cold',
+  'அடி', 'இரத்த', 'ரத்த', 'காயம்', 'மயங்க', 'காய்ச்சல்', 'சுயநினைவு',
+  'चोट', 'खून', 'बेहोश', 'बुखार', 'घायल'];
+const NUMWORDS = { one: 1, two: 2, three: 3, four: 4, ஒரு: 1, ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4,
+  एक: 1, दो: 2, तीन: 3, चार: 4 };
+
+const $ = (id) => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let lang = 'ta', answers = [], busy = false, pending = null;
+
+function setStatus(t) { $('status').textContent = t; }
+
+function speak(text) {
+  return new Promise((res) => {
+    if (!window.speechSynthesis) return res();
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = L[lang].code;
+    u.rate = 0.9;
+    u.onend = res; u.onerror = res;
+    speechSynthesis.speak(u);
+  });
+}
+
+// Listen once. Resolves with text, or '' if nothing was heard. Typed input also resolves it.
+function listen() {
+  return new Promise((res) => {
+    pending = res;
+    if (!SR) { setStatus('Speech recognition not supported. Use Chrome, or type below.'); return; }
+    const r = new SR();
+    r.lang = L[lang].code;
+    r.interimResults = false;
+    r.onresult = (e) => res(e.results[0][0].transcript.trim());
+    r.onerror = () => res('');
+    r.onend = () => { $('mic').classList.remove('live'); res(''); };
+    $('mic').classList.add('live');
+    try { r.start(); } catch (e) { res(''); }
+  });
+}
+
+function addLog(i, text) {
+  const li = document.createElement('li');
+  li.textContent = `${L[lang].fields[i]}: ${text}`;
+  $('log').appendChild(li);
+}
+
+function isDanger(text) {
+  const t = text.toLowerCase();
+  return DANGER.some((w) => t.includes(w));
+}
+
+function showAlert() {
+  const a = $('alert');
+  a.textContent = L[lang].urgent + ' (112 / 1098)';
+  a.hidden = false;
+}
+
+// Rule-based extraction: number of children and approximate age from free speech.
+function extractChildren(text) {
+  const t = text.toLowerCase();
+  const nums = (t.match(/\d+/g) || []).map(Number);
+  let count = null, age = null;
+  for (const w in NUMWORDS) if (t.includes(w) && count === null) count = NUMWORDS[w];
+  if (nums.length) { count = count ?? nums[0]; age = nums.length > 1 ? nums.slice(1).join(', ') : null; }
+  return { count, age };
+}
+
+async function ask(i) {
+  const c = L[lang];
+  for (let tries = 0; tries < 2; tries++) {
+    setStatus(c.q[i]);
+    await speak(c.q[i]);
+    const text = await listen();
+    if (text) return text;
+    setStatus(c.unclear);
+    await speak(c.unclear);
+  }
+  return c.unclearTag; // never guess
+}
+
+function renderList(dl, rows) {
+  dl.innerHTML = '';
+  rows.forEach(([k, v]) => {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    dl.append(dt, dd);
+  });
+}
+
+function summaryRows() {
+  const c = L[lang];
+  const ch = extractChildren(answers[1] || '');
+  const rows = [[c.fields[0], answers[0]], [c.fields[1], answers[1]]];
+  if (ch.count) rows.push(['≈ count', String(ch.count)]);
+  if (ch.age) rows.push(['≈ age', ch.age]);
+  rows.push([c.fields[2], answers[2]], [c.fields[3], answers[3]]);
+  rows.push(['Time', new Date().toLocaleString('en-IN')]);
+  return rows;
+}
+
+async function startFlow() {
+  if (busy) return;
+  busy = true; answers = [];
+  $('log').innerHTML = ''; $('alert').hidden = true;
+  const c = L[lang];
+  await speak(c.greet);
+  for (let i = 0; i < 4; i++) {
+    const a = await ask(i);
+    answers.push(a); addLog(i, a);
+    if (isDanger(a)) { showAlert(); await speak(c.urgent); }
+  }
+  await confirmStep();
+  busy = false;
+}
+
+async function confirmStep() {
+  const c = L[lang];
+  $('talk').hidden = true; $('confirm').hidden = false;
+  renderList($('summary'), summaryRows());
+  await speak(c.confirm);
+  const reply = (await listen()).toLowerCase();
+  if ($('confirm').hidden) return; // already handled by a button
+  if (c.yes.some((w) => reply.includes(w))) return finish();
+  if (c.no.some((w) => reply.includes(w))) return restart();
+  // unclear reply: wait for the buttons instead of guessing
+  setStatus(c.confirm);
+}
+
+async function finish() {
+  if (!$('report').hidden) return;
+  const c = L[lang];
+  const ref = 'SUSC-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' +
+    Math.floor(1000 + Math.random() * 9000);
+  $('confirm').hidden = true; $('report').hidden = false;
+  renderList($('final'), [['Reference', ref], ...summaryRows()]);
+  $('sent').textContent = c.sent;
+  $('guide').textContent = c.guide;
+  busy = false;
+  await speak(c.done + ref.split('').join(' '));
+  await speak(c.guide);
+}
+
+function restart() {
+  $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;
+  $('log').innerHTML = ''; $('alert').hidden = true; busy = false;
+  setStatus('Tap the microphone and speak.');
+}
+
+function demo() {
+  const demos = {
+    en: ['Near the forest road past Krishnagiri bus stand', 'Two children, a boy about 10 and a girl about 5',
+         'They are cold and tired, no bleeding', 'Yes, I am staying with them'],
+    ta: ['கிருஷ்ணகிரி பேருந்து நிலையம் தாண்டி காடு சாலை அருகில்', 'இரண்டு குழந்தைகள், பையன் 10 வயது, பாப்பா 5 வயது',
+         'குளிரில் சோர்வாக இருக்கிறார்கள்', 'ஆம், நான் அவர்களுடன் இருக்கிறேன்'],
+    hi: ['कृष्णगिरि बस स्टैंड के पास जंगल की सड़क', 'दो बच्चे, लड़का 10 साल और लड़की 5 साल',
+         'ठंड में थके हुए हैं', 'हाँ, मैं उनके साथ हूँ'],
+  };
+  speechSynthesis.cancel();
+  answers = demos[lang].slice();
+  $('talk').hidden = true; $('alert').hidden = true;
+  if (answers.some(isDanger)) showAlert();
+  confirmStep();
+}
+
+// Wire up the controls
+$('mic').onclick = startFlow;
+$('demo').onclick = demo;
+$('yes').onclick = () => { speechSynthesis.cancel(); finish(); };
+$('no').onclick = () => { speechSynthesis.cancel(); restart(); };
+$('again').onclick = restart;
+$('send').onclick = () => {
+  const v = $('typed').value.trim();
+  if (v && pending) { pending(v); $('typed').value = ''; }
+};
+$('typed').onkeydown = (e) => { if (e.key === 'Enter') $('send').click(); };
+document.querySelectorAll('.lang').forEach((b) => {
+  b.onclick = () => {
+    lang = b.dataset.l;
+    document.querySelectorAll('.lang').forEach((x) => x.classList.toggle('on', x === b));
+    speechSynthesis.cancel(); restart();
+  };
+});

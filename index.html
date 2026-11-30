@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speak Up, Safe Child</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Speak Up, Safe Child</h1>
+  <p class="sub">குழந்தை குரல் · Found a child alone? Just speak.</p>
+  <div class="langs" role="group" aria-label="Language">
+    <button class="lang on" data-l="ta">தமிழ்</button>
+    <button class="lang" data-l="hi">हिन्दी</button>
+    <button class="lang" data-l="en">English</button>
+  </div>
+</header>
+<main>
+  <div id="alert" class="alert" hidden></div>
+  <section id="talk">
+    <button id="mic" aria-label="Tap and speak">🎤</button>
+    <p id="status" aria-live="polite">Tap the microphone and speak.</p>
+    <ol id="log"></ol>
+    <div class="typed">
+      <input id="typed" placeholder="Mic not working? Type your answer here">
+      <button id="send">Send</button>
+    </div>
+    <button id="demo" class="ghost">Demo mode</button>
+  </section>
+  <section id="confirm" hidden>
+    <h2>Is this correct?</h2>
+    <dl id="summary"></dl>
+    <div class="row"><button id="yes">Yes, send</button><button id="no" class="ghost">No, start again</button></div>
+  </section>
+  <section id="report" hidden>
+    <h2>Report ready</h2>
+    <dl id="final"></dl>
+    <p id="sent" class="sent"></p>
+    <div class="guide" id="guide"></div>
+    <button id="again" class="ghost">New report</button>
+  </section>
+</main>
+<footer>This tool prepares a report. Officials decide what happens next. In danger, call 112 or 1098.</footer>
+<script src="app.js"></script>
+</body>
+</html>
