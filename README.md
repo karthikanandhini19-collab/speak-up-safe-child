@@ -1,11 +1,13 @@
-# Speak Up, Safe Child
+# Speak Up, Safe Child 
 
 A voice-first prototype that helps anyone report a child found alone, in Tamil, Hindi or English, in about a minute.
 
 **Theme:** Public infrastructure and civic services
 **State:** Tamil Nadu
 **Built by:** Karthika K (solo), extension of my Round 1 idea
-**Live link:** https://karthikanandhini19-collab.github.io/speak-up-safe-child/
+
+**Live link:** https://speak-up-safe-child.onrender.com/  
+**Backup live link:** https://karthikanandhini19-collab.github.io/speak-up-safe-child/
 
 ## The problem
 
