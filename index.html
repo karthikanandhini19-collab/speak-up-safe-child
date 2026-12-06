@@ -9,13 +9,17 @@
 <body>
 <header>
   <h1>Speak Up, Safe Child</h1>
-  <p class="sub"> Found a child alone? Just speak.</p>
+  <p class="sub">குழந்தை குரல் · Found a child alone? Just speak.</p>
   <div class="langs" role="group" aria-label="Language">
     <button class="lang on" data-l="ta">தமிழ்</button>
     <button class="lang" data-l="hi">हिन्दी</button>
     <button class="lang" data-l="en">English</button>
   </div>
 </header>
+<nav class="sos" aria-label="Emergency calls">
+  <a href="tel:112">📞 Call 112</a>
+  <a href="tel:1098">📞 Call Childline 1098</a>
+</nav>
 <main>
   <div id="alert" class="alert" hidden></div>
   <section id="talk">
@@ -37,6 +41,12 @@
     <h2>Report ready</h2>
     <dl id="final"></dl>
     <p id="sent" class="sent"></p>
+    <div class="actions">
+      <button id="loc">📍 Add my location</button>
+      <button id="wa">Share on WhatsApp</button>
+      <button id="copy">Copy report</button>
+    </div>
+    <p id="actmsg" class="actmsg" aria-live="polite"></p>
     <div class="guide" id="guide"></div>
     <button id="again" class="ghost">New report</button>
   </section>

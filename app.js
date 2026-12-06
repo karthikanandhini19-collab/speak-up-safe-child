@@ -71,6 +71,7 @@ const NUMWORDS = { one: 1, two: 2, three: 3, four: 4, ஒரு: 1, ஒன்ற
 const $ = (id) => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let lang = 'ta', answers = [], busy = false, pending = null;
+let loc = null, currentRef = '', stamp = null; // map link, report reference, fixed report time
 
 function setStatus(t) { $('status').textContent = t; }
 
@@ -158,7 +159,7 @@ function summaryRows() {
   if (ch.count) rows.push(['≈ count', String(ch.count)]);
   if (ch.age) rows.push(['≈ age', ch.age]);
   rows.push([c.fields[2], answers[2]], [c.fields[3], answers[3]]);
-  rows.push(['Time', new Date().toLocaleString('en-IN')]);
+  rows.push(['Time', stamp || new Date().toLocaleString('en-IN')]);
   return rows;
 }
 
@@ -195,8 +196,9 @@ async function finish() {
   const c = L[lang];
   const ref = 'SUSC-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' +
     Math.floor(1000 + Math.random() * 9000);
+  currentRef = ref; stamp = new Date().toLocaleString('en-IN');
   $('confirm').hidden = true; $('report').hidden = false;
-  renderList($('final'), [['Reference', ref], ...summaryRows()]);
+  renderList($('final'), finalRows());
   $('sent').textContent = c.sent;
   $('guide').textContent = c.guide;
   busy = false;
@@ -204,9 +206,41 @@ async function finish() {
   await speak(c.guide);
 }
 
+function finalRows() {
+  const rows = [['Reference', currentRef], ...summaryRows()];
+  if (loc) rows.push(['Map', loc]);
+  return rows;
+}
+
+// Plain-text report for WhatsApp / SMS. Location is included only if the user added it.
+function reportText() {
+  const lines = finalRows().map(([k, v]) => `${k}: ${v}`);
+  return ['Child found alone - report', ...lines, 'Call 112 or Childline 1098.',
+    'Made with Speak Up, Safe Child (prototype)'].join('\n');
+}
+
+function say(msg) { $('actmsg').textContent = msg; }
+
+function addLocation() {
+  if (!navigator.geolocation) return say('Location is not supported on this device.');
+  say('Getting location...');
+  navigator.geolocation.getCurrentPosition((p) => {
+    loc = `https://www.google.com/maps?q=${p.coords.latitude},${p.coords.longitude}`;
+    renderList($('final'), finalRows());
+    say('Location added to the report.');
+  }, () => say('Could not get location. Please allow location access.'),
+  { enableHighAccuracy: true, timeout: 10000 });
+}
+
+async function copyReport() {
+  try { await navigator.clipboard.writeText(reportText()); say('Report copied.'); }
+  catch (e) { say('Could not copy. Please select the text manually.'); }
+}
+
 function restart() {
   $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;
   $('log').innerHTML = ''; $('alert').hidden = true; busy = false;
+  loc = null; stamp = null; $('actmsg').textContent = '';
   setStatus('Tap the microphone and speak.');
 }
 
@@ -232,6 +266,9 @@ $('demo').onclick = demo;
 $('yes').onclick = () => { speechSynthesis.cancel(); finish(); };
 $('no').onclick = () => { speechSynthesis.cancel(); restart(); };
 $('again').onclick = restart;
+$('loc').onclick = addLocation;
+$('copy').onclick = copyReport;
+$('wa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(reportText()), '_blank');
 $('send').onclick = () => {
   const v = $('typed').value.trim();
   if (v && pending) { pending(v); $('typed').value = ''; }
