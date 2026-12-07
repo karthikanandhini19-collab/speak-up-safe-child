@@ -45,10 +45,21 @@
       <button id="loc">📍 Add my location</button>
       <button id="wa">Share on WhatsApp</button>
       <button id="copy">Copy report</button>
+      <button id="off" class="ghost">Officer's view (demo)</button>
     </div>
     <p id="actmsg" class="actmsg" aria-live="polite"></p>
     <div class="guide" id="guide"></div>
     <button id="again" class="ghost">New report</button>
+  </section>
+  <section id="official" hidden>
+    <h2>Officer's view <small>(demo screen)</small></h2>
+    <p class="note">Sample screen showing what a child welfare officer could see. Nothing is really sent.</p>
+    <dl id="offrep"></dl>
+    <p id="offstate" class="sent"></p>
+    <div id="statusbtns" class="actions"></div>
+    <h3>What the person who reported hears</h3>
+    <p id="reporter" class="guide" aria-live="polite"></p>
+    <button id="back" class="ghost">Back to report</button>
   </section>
 </main>
 <footer>This tool prepares a report. Officials decide what happens next. In danger, call 112 or 1098.</footer>

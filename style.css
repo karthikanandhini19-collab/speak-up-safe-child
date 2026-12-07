@@ -36,3 +36,7 @@ footer{text-align:center;font-size:.8rem;color:#4a6870;padding:16px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
 .actions button{background:var(--teal);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:1rem}
 .actmsg{min-height:1.5em;margin:0;font-weight:600;text-align:center}
+h2 small{font-size:.6em;color:var(--red)}
+h3{margin:6px 0 0;color:var(--teal);font-size:1rem}
+.note{margin:0;font-size:.85rem;color:#4a6870;text-align:center}
+#statusbtns button.on{background:var(--ink)}

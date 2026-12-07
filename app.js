@@ -68,6 +68,16 @@ const DANGER = ['hurt', 'blood', 'bleed', 'injur', 'unconscious', 'sick', 'fever
 const NUMWORDS = { one: 1, two: 2, three: 3, four: 4, ஒரு: 1, ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4,
   एक: 1, दो: 2, तीन: 3, चार: 4 };
 
+// Status messages for the demo officer screen (index 0-4). Reporter hears their own language.
+const STATUS = {
+  en: ['Report received', 'Report seen by officer', 'Officer is on the way',
+       'Officer has reached the child', 'Marked invalid, under review'],
+  ta: ['அறிக்கை பெறப்பட்டது', 'அதிகாரி அறிக்கையைப் பார்த்தார்', 'அதிகாரி வந்துகொண்டிருக்கிறார்',
+       'அதிகாரி குழந்தையை அடைந்துவிட்டார்', 'தவறானது எனக் குறிக்கப்பட்டது, பரிசீலனையில்'],
+  hi: ['रिपोर्ट मिल गई', 'अधिकारी ने रिपोर्ट देखी', 'अधिकारी रास्ते में हैं',
+       'अधिकारी बच्चे तक पहुँच गए', 'अमान्य चिह्नित, समीक्षा में'],
+};
+
 const $ = (id) => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let lang = 'ta', answers = [], busy = false, pending = null;
@@ -237,7 +247,30 @@ async function copyReport() {
   catch (e) { say('Could not copy. Please select the text manually.'); }
 }
 
+// Demo only: shows the officer's side and what the reporter would hear back.
+function showOfficial() {
+  $('report').hidden = true; $('official').hidden = false;
+  renderList($('offrep'), finalRows());
+  const box = $('statusbtns');
+  box.innerHTML = '';
+  STATUS.en.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = i === 4 ? 'Mark invalid' : name;
+    b.onclick = () => setStatusIdx(i);
+    box.appendChild(b);
+  });
+  setStatusIdx(0);
+}
+
+function setStatusIdx(i) {
+  $('offstate').textContent = 'Status: ' + STATUS.en[i];
+  $('reporter').textContent = STATUS[lang][i];
+  [...$('statusbtns').children].forEach((b, k) => b.classList.toggle('on', k === i));
+  speak(STATUS[lang][i]);
+}
+
 function restart() {
+  $('official').hidden = true;
   $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;
   $('log').innerHTML = ''; $('alert').hidden = true; busy = false;
   loc = null; stamp = null; $('actmsg').textContent = '';
@@ -267,6 +300,8 @@ $('yes').onclick = () => { speechSynthesis.cancel(); finish(); };
 $('no').onclick = () => { speechSynthesis.cancel(); restart(); };
 $('again').onclick = restart;
 $('loc').onclick = addLocation;
+$('off').onclick = showOfficial;
+$('back').onclick = () => { speechSynthesis.cancel(); $('official').hidden = true; $('report').hidden = false; };
 $('copy').onclick = copyReport;
 $('wa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(reportText()), '_blank');
 $('send').onclick = () => {
