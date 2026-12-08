@@ -243,11 +243,83 @@ async function finish() {
   currentRef = ref; stamp = new Date().toLocaleString('en-IN');
   $('confirm').hidden = true; $('report').hidden = false;
   renderList($('final'), finalRows());
+  const rep = addReport();
+  const dup = flagsFor(rep).find((f) => f.startsWith('Possible'));
+  if (dup) say(dup + '. An officer will check.');
   $('sent').textContent = c.sent;
   $('guide').textContent = c.guide;
   busy = false;
   await speak(c.done + ref.split('').join(' '));
   await speak(c.guide);
+}
+
+// ---- Reports list, duplicate and false-report checks, officer dashboard (demo) ----
+let reports = [];
+try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; }
+const saveReports = () => { try { localStorage.setItem('susc_reports', JSON.stringify(reports)); } catch (e) { /* ignore */ } };
+const words = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2);
+
+function similar(a, b) { // share at least half of their words
+  const A = new Set(words(a)), B = new Set(words(b));
+  if (!A.size || !B.size) return false;
+  let n = 0; A.forEach((w) => { if (B.has(w)) n++; });
+  return n / (A.size + B.size - n) >= 0.5;
+}
+
+function flagsFor(r) {
+  const f = [];
+  const dup = reports.find((o) => o.ref !== r.ref && o.t < r.t && r.t - o.t < 30 * 60000 && similar(o.location, r.location));
+  if (dup) f.push('Possible duplicate of ' + dup.ref);
+  if (!r.location || Object.values(L).some((x) => x.unclearTag === r.location) || !words(r.location).length) f.push('No usable location');
+  return f;
+}
+
+function addReport() {
+  const n = (ai && ai.count !== null && ai.count !== undefined) ? ai.count : extractChildren(answers[1] || '').count;
+  const r = { ref: currentRef, t: Date.now(), location: answers[0], count: n, urgent: answers.some(isDanger) || !!(ai && ai.urgent), map: loc, status: 0 };
+  reports.push(r); saveReports();
+  return r;
+}
+
+function seedReports() {
+  const now = Date.now(), u = L.en.unclearTag;
+  [['SAMPLE-1', 10, 'Krishnagiri bus stand near forest road', 2, false],
+   ['SAMPLE-2', 5, 'Near Krishnagiri bus stand forest road', 2, false],
+   ['SAMPLE-3', 3, 'Coimbatore railway station platform two', 1, true],
+   ['SAMPLE-4', 1, u, null, false]].forEach(([ref, min, location, count, urgent]) => {
+    if (!reports.some((r) => r.ref === ref)) reports.push({ ref, t: now - min * 60000, location, count, urgent, map: null, status: 0 });
+  });
+  saveReports(); renderBoard();
+}
+
+function renderBoard() {
+  const ul = $('boardlist');
+  ul.innerHTML = '';
+  if (!reports.length) { ul.innerHTML = '<li>No reports yet. Make one, or load sample reports.</li>'; return; }
+  [...reports].sort((a, b) => (b.urgent - a.urgent) || (b.t - a.t)).forEach((r) => {
+    const li = document.createElement('li');
+    if (r.urgent) li.className = 'hi';
+    const top = document.createElement('div');
+    const badge = document.createElement('span');
+    badge.className = 'badge' + (r.urgent ? ' high' : '');
+    badge.textContent = r.urgent ? 'URGENT' : 'Normal';
+    top.append(badge, document.createTextNode(`${r.ref}, ${new Date(r.t).toLocaleTimeString('en-IN')}`));
+    const body = document.createElement('div');
+    body.textContent = `${r.location} | children: ${r.count ?? '?'} | ${STATUS.en[r.status]}` + (r.map ? ' | map added' : '');
+    li.append(top, body);
+    flagsFor(r).forEach((f) => { const p = document.createElement('div'); p.className = 'flag'; p.textContent = '⚠ ' + f; li.append(p); });
+    [['On the way', 2], ['Mark invalid', 4]].forEach(([name, st]) => {
+      const b = document.createElement('button'); b.textContent = name;
+      b.onclick = () => { r.status = st; saveReports(); renderBoard(); };
+      li.append(b);
+    });
+    ul.append(li);
+  });
+}
+
+function openBoard() {
+  ['talk', 'confirm', 'report', 'official'].forEach((id) => { $(id).hidden = true; });
+  $('board').hidden = false; renderBoard();
 }
 
 function finalRows() {
@@ -271,6 +343,8 @@ function addLocation() {
   navigator.geolocation.getCurrentPosition((p) => {
     loc = `https://www.google.com/maps?q=${p.coords.latitude},${p.coords.longitude}`;
     renderList($('final'), finalRows());
+    const r = reports.find((x) => x.ref === currentRef);
+    if (r) { r.map = loc; saveReports(); }
     say('Location added to the report.');
   }, () => say('Could not get location. Please allow location access.'),
   { enableHighAccuracy: true, timeout: 10000 });
@@ -304,11 +378,11 @@ function setStatusIdx(i) {
 }
 
 function restart() {
-  $('official').hidden = true;
+  $('official').hidden = true; $('board').hidden = true;
   $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;
   $('log').innerHTML = ''; $('alert').hidden = true; busy = false;
   loc = null; stamp = null; $('actmsg').textContent = '';
-  setStatus('Tap the microphone and speak.');
+  setStatus('Tap once. After that, just talk. No more touching.');
 }
 
 function demo() {
@@ -334,6 +408,10 @@ $('yes').onclick = () => { speechSynthesis.cancel(); finish(); };
 $('no').onclick = () => { speechSynthesis.cancel(); restart(); };
 $('again').onclick = restart;
 $('loc').onclick = addLocation;
+$('openboard').onclick = openBoard;
+$('seed').onclick = seedReports;
+$('clearboard').onclick = () => { reports = []; saveReports(); renderBoard(); };
+$('boardback').onclick = restart;
 $('off').onclick = showOfficial;
 $('back').onclick = () => { speechSynthesis.cancel(); $('official').hidden = true; $('report').hidden = false; };
 $('copy').onclick = copyReport;
