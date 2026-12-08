@@ -81,6 +81,7 @@ const STATUS = {
 const $ = (id) => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let lang = 'ta', answers = [], busy = false, pending = null;
+let ai = null, aiNote = '';
 let loc = null, currentRef = '', stamp = null; // map link, report reference, fixed report time
 
 function setStatus(t) { $('status').textContent = t; }
@@ -162,6 +163,29 @@ function renderList(dl, rows) {
   });
 }
 
+// Optional AI understanding of messy speech. Falls back silently to basic mode.
+async function extractAI() {
+  ai = null; aiNote = 'Basic mode (rule-based)';
+  try {
+    const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers }), signal: AbortSignal.timeout(9000) });
+    const d = await r.json();
+    if (r.ok) { ai = d; aiNote = 'AI summary on. Please check it.'; }
+    else if (d.error === 'key_not_set') aiNote = 'AI key not set: basic mode';
+  } catch (e) { /* offline or no server: basic mode */ }
+  if (ai && ai.urgent) showAlert();
+}
+
+function aiRows() {
+  if (!ai) return [];
+  const kids = ai.children.map((k) => [k.gender, k.age && '~' + k.age].filter(Boolean).join(' ')).filter(Boolean);
+  const rows = [];
+  if (ai.location) rows.push(['AI: place', ai.location]);
+  if (ai.count !== null) rows.push(['AI: children', ai.count + (kids.length ? ' (' + kids.join('; ') + ')' : '')]);
+  if (ai.injury) rows.push(['AI: injury', ai.injury]);
+  return rows;
+}
+
 function summaryRows() {
   const c = L[lang];
   const ch = extractChildren(answers[1] || '');
@@ -169,6 +193,7 @@ function summaryRows() {
   if (ch.count) rows.push(['≈ count', String(ch.count)]);
   if (ch.age) rows.push(['≈ age', ch.age]);
   rows.push([c.fields[2], answers[2]], [c.fields[3], answers[3]]);
+  rows.push(...aiRows());
   rows.push(['Time', stamp || new Date().toLocaleString('en-IN')]);
   return rows;
 }
@@ -188,17 +213,26 @@ async function startFlow() {
   busy = false;
 }
 
-async function confirmStep() {
+async function confirmStep(useVoice = true) {
   const c = L[lang];
   $('talk').hidden = true; $('confirm').hidden = false;
+  setStatus('...');
+  await extractAI();
   renderList($('summary'), summaryRows());
-  await speak(c.confirm);
-  const reply = (await listen()).toLowerCase();
-  if ($('confirm').hidden) return; // already handled by a button
-  if (c.yes.some((w) => reply.includes(w))) return finish();
-  if (c.no.some((w) => reply.includes(w))) return restart();
-  // unclear reply: wait for the buttons instead of guessing
-  setStatus(c.confirm);
+  setStatus(aiNote);
+  if (!useVoice) return; // demo mode: use the buttons
+  // Hands-free: ask, listen, and retry up to 3 times. Buttons always work too.
+  for (let t = 0; t < 3; t++) {
+    await speak(t ? c.unclear + ' ' + c.confirm : c.confirm);
+    if ($('confirm').hidden) return; // a button was pressed meanwhile
+    $('cstatus').textContent = '🎤 ' + c.confirm;
+    const reply = (await listen()).toLowerCase();
+    $('cstatus').textContent = '';
+    if ($('confirm').hidden) return;
+    if (c.yes.some((w) => reply.includes(w))) return finish();
+    if (c.no.some((w) => reply.includes(w))) return restart();
+  }
+  setStatus(c.confirm); // still unclear: wait for the buttons, never guess
 }
 
 async function finish() {
@@ -290,7 +324,7 @@ function demo() {
   answers = demos[lang].slice();
   $('talk').hidden = true; $('alert').hidden = true;
   if (answers.some(isDanger)) showAlert();
-  confirmStep();
+  confirmStep(false);
 }
 
 // Wire up the controls
