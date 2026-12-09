@@ -256,8 +256,30 @@ async function finish() {
 // ---- Reports list, duplicate and false-report checks, officer dashboard (demo) ----
 let reports = [];
 try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; }
-const saveReports = () => { try { localStorage.setItem('susc_reports', JSON.stringify(reports)); } catch (e) { /* ignore */ } };
+let live = false, es = null; // live = showing the shared room list from the server
+const saveReports = () => { if (live) return; try { localStorage.setItem('susc_reports', JSON.stringify(reports)); } catch (e) { /* ignore */ } };
 const words = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2);
+
+// ---- Live sync between devices (needs the server; otherwise this browser only) ----
+const getRoom = () => ($('room').value || '').trim();
+const post = (url, data) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).catch(() => {});
+function syncReport(r) { const room = getRoom(); if (room) post('/api/report', { room, report: r }); }
+function setRemote(r) { const room = getRoom(); if (live && room) post('/api/status', { room, ref: r.ref, status: r.status }); }
+
+function connectLive() {
+  if (es) { es.close(); es = null; }
+  live = false; $('livestate').textContent = '';
+  const room = getRoom();
+  if (!room || !window.EventSource) return;
+  es = new EventSource('/api/events?room=' + encodeURIComponent(room));
+  es.onmessage = (e) => {
+    live = true;
+    try { reports = JSON.parse(e.data); } catch (x) { /* keep old list */ }
+    $('livestate').textContent = 'Live: room ' + room + ' connected. New reports appear here by themselves.';
+    renderBoard();
+  };
+  es.onerror = () => { live = false; $('livestate').textContent = 'Live connection not available. Showing this browser only.'; };
+}
 
 function similar(a, b) { // share at least half of their words
   const A = new Set(words(a)), B = new Set(words(b));
@@ -277,7 +299,7 @@ function flagsFor(r) {
 function addReport() {
   const n = (ai && ai.count !== null && ai.count !== undefined) ? ai.count : extractChildren(answers[1] || '').count;
   const r = { ref: currentRef, t: Date.now(), location: answers[0], count: n, urgent: answers.some(isDanger) || !!(ai && ai.urgent), map: loc, status: 0 };
-  reports.push(r); saveReports();
+  reports.push(r); saveReports(); syncReport(r);
   return r;
 }
 
@@ -287,7 +309,7 @@ function seedReports() {
    ['SAMPLE-2', 5, 'Near Krishnagiri bus stand forest road', 2, false],
    ['SAMPLE-3', 3, 'Coimbatore railway station platform two', 1, true],
    ['SAMPLE-4', 1, u, null, false]].forEach(([ref, min, location, count, urgent]) => {
-    if (!reports.some((r) => r.ref === ref)) reports.push({ ref, t: now - min * 60000, location, count, urgent, map: null, status: 0 });
+    if (!reports.some((r) => r.ref === ref)) { const r = { ref, t: now - min * 60000, location, count, urgent, map: null, status: 0 }; reports.push(r); syncReport(r); }
   });
   saveReports(); renderBoard();
 }
@@ -310,7 +332,7 @@ function renderBoard() {
     flagsFor(r).forEach((f) => { const p = document.createElement('div'); p.className = 'flag'; p.textContent = '⚠ ' + f; li.append(p); });
     [['On the way', 2], ['Mark invalid', 4]].forEach(([name, st]) => {
       const b = document.createElement('button'); b.textContent = name;
-      b.onclick = () => { r.status = st; saveReports(); renderBoard(); };
+      b.onclick = () => { r.status = st; saveReports(); renderBoard(); setRemote(r); };
       li.append(b);
     });
     ul.append(li);
@@ -319,7 +341,7 @@ function renderBoard() {
 
 function openBoard() {
   ['talk', 'confirm', 'report', 'official'].forEach((id) => { $(id).hidden = true; });
-  $('board').hidden = false; renderBoard();
+  $('board').hidden = false; renderBoard(); connectLive();
 }
 
 function finalRows() {
@@ -344,7 +366,7 @@ function addLocation() {
     loc = `https://www.google.com/maps?q=${p.coords.latitude},${p.coords.longitude}`;
     renderList($('final'), finalRows());
     const r = reports.find((x) => x.ref === currentRef);
-    if (r) { r.map = loc; saveReports(); }
+    if (r) { r.map = loc; saveReports(); syncReport(r); }
     say('Location added to the report.');
   }, () => say('Could not get location. Please allow location access.'),
   { enableHighAccuracy: true, timeout: 10000 });
@@ -379,6 +401,8 @@ function setStatusIdx(i) {
 
 function restart() {
   $('official').hidden = true; $('board').hidden = true;
+  if (es) { es.close(); es = null; }
+  if (live) { live = false; try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; } }
   $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;
   $('log').innerHTML = ''; $('alert').hidden = true; busy = false;
   loc = null; stamp = null; $('actmsg').textContent = '';

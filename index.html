@@ -31,6 +31,7 @@
       <button id="send">Send</button>
     </div>
     <button id="demo" class="ghost">Demo mode</button>
+    <input id="room" class="room" placeholder="Demo room code (optional, e.g. 4821)" maxlength="12" aria-label="Demo room code">
     <button id="openboard" class="ghost">Officer dashboard (demo)</button>
   </section>
   <section id="confirm" hidden>
@@ -66,6 +67,7 @@
   <section id="board" hidden>
     <h2>Officer dashboard <small>(demo screen)</small></h2>
     <p class="note">Shows reports made in this browser, most urgent first. Sample reports are fake. Nothing is really sent.</p>
+    <p id="livestate" class="note" aria-live="polite"></p>
     <ul id="boardlist"></ul>
     <div class="actions"><button id="seed">Load sample reports</button><button id="clearboard" class="ghost">Clear all</button><button id="boardback" class="ghost">Back</button></div>
   </section>
