@@ -331,6 +331,7 @@ async function finish() {
   const rep = addReport();
   const dup = flagsFor(rep).find((f) => f.startsWith('Possible'));
   if (dup) say(dup + '. An officer will check.');
+  watchStatus(rep.ref);
   $('sent').textContent = c.sent;
   $('guide').textContent = c.guide;
   busy = false;
@@ -341,6 +342,7 @@ async function finish() {
 // ---- Reports list, duplicate and false-report checks, officer dashboard (demo) ----
 let reports = [];
 try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; }
+let watch = null; // reporter's phone: listens for officer updates on its own report
 let live = false, es = null; // live = showing the shared room list from the server
 const saveReports = () => { if (live) return; try { localStorage.setItem('susc_reports', JSON.stringify(reports)); } catch (e) { /* ignore */ } };
 const words = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2);
@@ -350,6 +352,26 @@ const getRoom = () => ($('room').value || '').trim();
 const post = (url, data) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).catch(() => {});
 function syncReport(r) { const room = getRoom(); if (room) post('/api/report', { room, report: r }); }
 function setRemote(r) { const room = getRoom(); if (live && room) post('/api/status', { room, ref: r.ref, status: r.status }); }
+
+// The person who reported hears the officer's updates aloud, in their own language.
+function watchStatus(ref) {
+  if (watch) { watch.close(); watch = null; }
+  const room = getRoom();
+  if (!room || !window.EventSource) return;
+  let seen = false, last = -1;
+  watch = new EventSource('/api/events?room=' + encodeURIComponent(room));
+  watch.onmessage = (e) => {
+    let list = [];
+    try { list = JSON.parse(e.data); } catch (x) { return; }
+    const r = list.find((x) => x.ref === ref);
+    if (!r || (seen && r.status === last)) return;
+    seen = true; last = r.status;
+    const msg = STATUS[lang][r.status] || STATUS.en[r.status];
+    say('Update: ' + msg);
+    speak(msg);
+  };
+  watch.onerror = () => { /* the app keeps working without live updates */ };
+}
 
 function connectLive() {
   if (es) { es.close(); es = null; }
@@ -489,6 +511,7 @@ function setStatusIdx(i) {
 
 function restart() {
   $('official').hidden = true; $('board').hidden = true;
+  if (watch) { watch.close(); watch = null; }
   if (es) { es.close(); es = null; }
   if (live) { live = false; try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; } }
   $('report').hidden = true; $('confirm').hidden = true; $('talk').hidden = false;

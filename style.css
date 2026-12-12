@@ -48,3 +48,4 @@ h3{margin:6px 0 0;color:var(--teal);font-size:1rem}
 .flag{color:var(--red);font-weight:600;font-size:.85rem}
 #boardlist button{font-size:.85rem;padding:6px 10px;margin:6px 6px 0 0;border:2px solid var(--teal);background:transparent;color:var(--teal);border-radius:8px}
 .room{padding:10px;font-size:1rem;border:2px solid var(--line);border-radius:10px;width:100%;max-width:340px;text-align:center}
+.warn{background:#fff4d1;border:2px solid var(--sun);border-radius:10px;padding:10px;font-size:.95rem;text-align:center;margin:0;width:100%}
