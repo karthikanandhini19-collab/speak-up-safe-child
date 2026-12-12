@@ -86,12 +86,35 @@ let loc = null, currentRef = '', stamp = null; // map link, report reference, fi
 
 function setStatus(t) { $('status').textContent = t; }
 
+// Find an installed voice for the language (exact match first, then same language).
+function pickVoice(code) {
+  const vs = speechSynthesis.getVoices();
+  const norm = (x) => x.replace('_', '-').toLowerCase();
+  return vs.find((v) => norm(v.lang) === code.toLowerCase()) ||
+         vs.find((v) => norm(v.lang).startsWith(code.slice(0, 2).toLowerCase())) || null;
+}
+
+// Tell the user clearly when this device has no voice for the chosen language.
+function checkVoice() {
+  const w = $('voicewarn');
+  const loaded = window.speechSynthesis && speechSynthesis.getVoices().length > 0;
+  const missing = loaded && !pickVoice(L[lang].code);
+  w.hidden = !missing;
+  if (missing) w.textContent = 'No ' + {en: 'English', ta: 'Tamil', hi: 'Hindi'}[lang] +
+    ' voice found on this device, so the app cannot speak. Questions still show on screen and you can type or talk. Try Chrome or Edge, or install this language in your system settings.';
+  return !missing;
+}
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = checkVoice;
+
 function speak(text) {
   return new Promise((res) => {
     if (!window.speechSynthesis) return res();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = L[lang].code;
+    const v = pickVoice(u.lang);
+    if (v) u.voice = v;
+    else if (!checkVoice()) return res(); // no voice: skip speaking instead of waiting
     u.rate = 0.9;
     u.onend = res; u.onerror = res;
     speechSynthesis.speak(u);
@@ -122,6 +145,7 @@ function addLog(i, text) {
 
 function isDanger(text) {
   const t = text.toLowerCase();
+  if (/\b(no|not|without)\s+(bleed\w*|blood|hurt|injur\w*|fever|sick)/.test(t)) return false; // "no bleeding"
   return DANGER.some((w) => t.includes(w));
 }
 
@@ -131,15 +155,51 @@ function showAlert() {
   a.hidden = false;
 }
 
-// Rule-based extraction: number of children and approximate age from free speech.
-function extractChildren(text) {
-  const t = text.toLowerCase();
-  const nums = (t.match(/\d+/g) || []).map(Number);
-  let count = null, age = null;
-  for (const w in NUMWORDS) if (t.includes(w) && count === null) count = NUMWORDS[w];
-  if (nums.length) { count = count ?? nums[0]; age = nums.length > 1 ? nums.slice(1).join(', ') : null; }
-  return { count, age };
+// Rule-based parsing: number of children and each child's age, from messy speech.
+const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  ஒரு: 1, ஒன்று: 1, இரண்டு: 2, மூன்று: 3, நான்கு: 4, ஐந்து: 5, ஆறு: 6, ஏழு: 7, எட்டு: 8, ஒன்பது: 9, பத்து: 10,
+  एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, छः: 6, सात: 7, आठ: 8, नौ: 9, दस: 10 };
+const AGE_AFTER = /^(வயது|வயசு|வயதில்|year|years|yr|yrs|old|साल|वर्ष|saal|varsh)$/;
+const AND = /^(and|और|மற்றும்|&)$/;
+const AGE_BEFORE = /^(about|around|approx|aged|age|ages|சுமார்|लगभग|करीब)$/;
+
+function parseChildren(text) {
+  const tok = (text || '').toLowerCase().replace(/(\d+)(?=[\p{L}\p{M}])/gu, '$1 ').replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .split(/\s+/).filter(Boolean);
+  const ages = []; let count = null; const ageAt = new Set();
+  tok.forEach((w, i) => {
+    const n = /^\d+$/.test(w) ? Number(w) : (NUMS[w] ?? null);
+    if (n === null) return;
+    const prev = AND.test(tok[i - 1] || '') ? i - 2 : i - 1; // "4, 6 and 8 years": a list of ages
+    const isAge = AGE_AFTER.test(tok[i + 1] || '') || AGE_AFTER.test(tok[i + 2] || '') || AGE_BEFORE.test(tok[i - 1] || '') || ageAt.has(prev);
+    if (isAge) { ages.push(n); ageAt.add(i); } else if (count === null && n <= 12) count = n;
+  });
+  if (count === null && ages.length) count = ages.length;
+  return { count, ages };
 }
+
+// Rule-based extraction used by the report (kept for older code paths)
+function extractChildren(text) {
+  const p = parseChildren(text);
+  return { count: p.count, age: p.ages.length ? p.ages.join(', ') : null };
+}
+
+// Explainable urgency score. Every point has a reason officers can read.
+const NOT_SAFE = /\b(no|not|nahi|illa)\b|இல்லை|இல்ல|नहीं|नही/i;
+function triage() {
+  const reasons = []; let score = 0;
+  const ages = parseChildren(answers[1] || '').ages;
+  if (answers.some(isDanger) || (ai && ai.urgent)) { score += 3; reasons.push('Injury or illness mentioned'); }
+  const young = ages.length ? Math.min(...ages) : null;
+  if (young !== null && young <= 5) { score += 2; reasons.push('Child aged ' + young + ' or younger'); }
+  else if (young !== null && young <= 10) { score += 1; reasons.push('Young child (about ' + young + ')'); }
+  if (NOT_SAFE.test(answers[3] || '')) { score += 2; reasons.push('Children may not be safe right now'); }
+  const h = new Date().getHours();
+  if (h >= 19 || h < 6) { score += 1; reasons.push('Night time'); }
+  if (!answers[0] || Object.values(L).some((x) => x.unclearTag === answers[0])) { score += 1; reasons.push('Location unclear, needs checking'); }
+  return { score, level: score >= 4 ? 'High' : score >= 2 ? 'Medium' : 'Low', reasons };
+}
+
 
 async function ask(i) {
   const c = L[lang];
@@ -193,9 +253,33 @@ function summaryRows() {
   if (ch.count) rows.push(['≈ count', String(ch.count)]);
   if (ch.age) rows.push(['≈ age', ch.age]);
   rows.push([c.fields[2], answers[2]], [c.fields[3], answers[3]]);
+  if (answers[4]) rows.push(['Extra detail', answers[4]]);
   rows.push(...aiRows());
+  const tri = triage();
+  rows.push(['Urgency', tri.level + ' (' + tri.score + ')' + (tri.reasons.length ? ': ' + tri.reasons.join('; ') : '')]);
+  rows.push(['Understood by', ai ? 'rules + AI (check it)' : 'rules only']);
   rows.push(['Time', stamp || new Date().toLocaleString('en-IN')]);
   return rows;
+}
+
+// AI interviewer: at most ONE follow-up question, only when the server has an AI key.
+async function followUp() {
+  try {
+    const r = await fetch('/api/next', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers, lang }), signal: AbortSignal.timeout(7000) });
+    if (!r.ok) return;
+    const { question } = await r.json();
+    if (!question) return;
+    setStatus(question);
+    await speak(question);
+    const text = await listen();
+    if (!text) return; // no answer: skip, never guess
+    answers[4] = text;
+    const li = document.createElement('li');
+    li.textContent = 'Extra: ' + text;
+    $('log').appendChild(li);
+    if (isDanger(text)) { showAlert(); await speak(L[lang].urgent); }
+  } catch (e) { /* no server or no key: continue with the four questions */ }
 }
 
 async function startFlow() {
@@ -209,6 +293,7 @@ async function startFlow() {
     answers.push(a); addLog(i, a);
     if (isDanger(a)) { showAlert(); await speak(c.urgent); }
   }
+  await followUp();
   await confirmStep();
   busy = false;
 }
@@ -258,7 +343,7 @@ let reports = [];
 try { reports = JSON.parse(localStorage.getItem('susc_reports') || '[]'); } catch (e) { reports = []; }
 let live = false, es = null; // live = showing the shared room list from the server
 const saveReports = () => { if (live) return; try { localStorage.setItem('susc_reports', JSON.stringify(reports)); } catch (e) { /* ignore */ } };
-const words = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2);
+const words = (s) => (s || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2);
 
 // ---- Live sync between devices (needs the server; otherwise this browser only) ----
 const getRoom = () => ($('room').value || '').trim();
@@ -298,7 +383,8 @@ function flagsFor(r) {
 
 function addReport() {
   const n = (ai && ai.count !== null && ai.count !== undefined) ? ai.count : extractChildren(answers[1] || '').count;
-  const r = { ref: currentRef, t: Date.now(), location: answers[0], count: n, urgent: answers.some(isDanger) || !!(ai && ai.urgent), map: loc, status: 0 };
+  const tri = triage();
+  const r = { ref: currentRef, t: Date.now(), location: answers[0], count: n, ...tri, urgent: tri.level === 'High', map: loc, status: 0 };
   reports.push(r); saveReports(); syncReport(r);
   return r;
 }
@@ -309,7 +395,7 @@ function seedReports() {
    ['SAMPLE-2', 5, 'Near Krishnagiri bus stand forest road', 2, false],
    ['SAMPLE-3', 3, 'Coimbatore railway station platform two', 1, true],
    ['SAMPLE-4', 1, u, null, false]].forEach(([ref, min, location, count, urgent]) => {
-    if (!reports.some((r) => r.ref === ref)) { const r = { ref, t: now - min * 60000, location, count, urgent, map: null, status: 0 }; reports.push(r); syncReport(r); }
+    if (!reports.some((r) => r.ref === ref)) { const r = { ref, t: now - min * 60000, location, count, urgent, score: urgent ? 6 : 1, level: urgent ? 'High' : 'Low', reasons: urgent ? ['Injury or illness mentioned', 'Child aged 5 or younger'] : [], map: null, status: 0 }; reports.push(r); syncReport(r); }
   });
   saveReports(); renderBoard();
 }
@@ -318,17 +404,19 @@ function renderBoard() {
   const ul = $('boardlist');
   ul.innerHTML = '';
   if (!reports.length) { ul.innerHTML = '<li>No reports yet. Make one, or load sample reports.</li>'; return; }
-  [...reports].sort((a, b) => (b.urgent - a.urgent) || (b.t - a.t)).forEach((r) => {
+  [...reports].sort((a, b) => ((b.score || (b.urgent ? 6 : 0)) - (a.score || (a.urgent ? 6 : 0))) || (b.t - a.t)).forEach((r) => {
     const li = document.createElement('li');
-    if (r.urgent) li.className = 'hi';
+    const lvl = r.level || (r.urgent ? 'High' : 'Low');
+    if (lvl === 'High') li.className = 'hi';
     const top = document.createElement('div');
     const badge = document.createElement('span');
-    badge.className = 'badge' + (r.urgent ? ' high' : '');
-    badge.textContent = r.urgent ? 'URGENT' : 'Normal';
+    badge.className = 'badge' + (lvl === 'High' ? ' high' : '');
+    badge.textContent = lvl.toUpperCase() + (r.score ? ' ' + r.score : '');
     top.append(badge, document.createTextNode(`${r.ref}, ${new Date(r.t).toLocaleTimeString('en-IN')}`));
     const body = document.createElement('div');
     body.textContent = `${r.location} | children: ${r.count ?? '?'} | ${STATUS.en[r.status]}` + (r.map ? ' | map added' : '');
     li.append(top, body);
+    if (r.reasons && r.reasons.length) { const w = document.createElement('div'); w.className = 'note'; w.textContent = 'Why: ' + r.reasons.join('; '); li.append(w); }
     flagsFor(r).forEach((f) => { const p = document.createElement('div'); p.className = 'flag'; p.textContent = '⚠ ' + f; li.append(p); });
     [['On the way', 2], ['Mark invalid', 4]].forEach(([name, st]) => {
       const b = document.createElement('button'); b.textContent = name;
@@ -449,6 +537,13 @@ document.querySelectorAll('.lang').forEach((b) => {
   b.onclick = () => {
     lang = b.dataset.l;
     document.querySelectorAll('.lang').forEach((x) => x.classList.toggle('on', x === b));
-    speechSynthesis.cancel(); restart();
+    speechSynthesis.cancel(); restart(); checkVoice();
   };
 });
+$('testvoice').onclick = () => { checkVoice(); speak(L[lang].greet); };
+setTimeout(checkVoice, 500);
+
+// Reliability: if anything unexpected fails, tell the user and keep the app usable.
+const recover = () => { busy = false; setStatus('Something went wrong. Tap the mic again, or call 112 / 1098.'); };
+window.addEventListener('error', recover);
+window.addEventListener('unhandledrejection', recover);
