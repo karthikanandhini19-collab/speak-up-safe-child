@@ -1,4 +1,4 @@
-# Speak Up, Safe Child (குழந்தை குரல்)
+# Speak Up, Safe Child 
 
 **When a child is found alone, anyone can speak what they see in Tamil, Hindi or English, and a clear report is ready for an officer in about a minute.**
 
