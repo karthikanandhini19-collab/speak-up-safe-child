@@ -85,6 +85,8 @@ let ai = null, aiNote = '';
 let loc = null, currentRef = '', stamp = null; // map link, report reference, fixed report time
 
 function setStatus(t) { $('status').textContent = t; }
+// Progress dots: done / current / upcoming (n = -1 clears them)
+function setStep(n) { document.querySelectorAll('#steps i').forEach((d, k) => { d.className = k < n ? 'done' : k === n ? 'now' : ''; }); }
 
 // Find an installed voice for the language (exact match first, then same language).
 function pickVoice(code) {
@@ -203,6 +205,7 @@ function triage() {
 
 async function ask(i) {
   const c = L[lang];
+  setStep(i);
   for (let tries = 0; tries < 2; tries++) {
     setStatus(c.q[i]);
     await speak(c.q[i]);
@@ -219,6 +222,7 @@ function renderList(dl, rows) {
   rows.forEach(([k, v]) => {
     const dt = document.createElement('dt'); dt.textContent = k;
     const dd = document.createElement('dd'); dd.textContent = v;
+    if (k === 'Urgency') dd.className = 'urg ' + String(v).split(' ')[0].toLowerCase();
     dl.append(dt, dd);
   });
 }
@@ -293,6 +297,7 @@ async function startFlow() {
     answers.push(a); addLog(i, a);
     if (isDanger(a)) { showAlert(); await speak(c.urgent); }
   }
+  setStep(4);
   await followUp();
   await confirmStep();
   busy = false;
@@ -510,6 +515,7 @@ function setStatusIdx(i) {
 }
 
 function restart() {
+  setStep(-1);
   $('official').hidden = true; $('board').hidden = true;
   if (watch) { watch.close(); watch = null; }
   if (es) { es.close(); es = null; }

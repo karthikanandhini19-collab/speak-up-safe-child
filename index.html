@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2a33">
 <title>Speak Up, Safe Child</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,7 +24,9 @@
 <main>
   <div id="alert" class="alert" hidden></div>
   <section id="talk">
+    <div id="steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <button id="mic" aria-label="Tap and speak">🎤</button>
+    <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <p id="status" aria-live="polite">Tap once. After that, just talk. No more touching.</p>
     <p id="voicewarn" class="warn" hidden></p>
     <ol id="log"></ol>
