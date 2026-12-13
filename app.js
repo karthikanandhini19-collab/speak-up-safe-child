@@ -80,7 +80,7 @@ const STATUS = {
 
 // Pilot settings. Put a child-welfare contact's WhatsApp number (country code, digits only, e.g. 919876543210)
 // ONLY after they have agreed to receive reports. Leave empty otherwise: the button stays hidden.
-const CONFIG = { reportWhatsApp: '' };
+const CONFIG = { reportWhatsApp: '919566931443' };
 
 const $ = (id) => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
