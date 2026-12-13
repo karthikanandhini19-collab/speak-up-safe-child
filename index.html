@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2a33">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Speak Up, Safe Child</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -51,6 +53,7 @@
     <p id="sent" class="sent"></p>
     <div class="actions">
       <button id="loc">📍 Add my location</button>
+      <button id="sendpilot" hidden>Send to child welfare contact</button>
       <button id="wa">Share on WhatsApp</button>
       <button id="copy">Copy report</button>
       <button id="off" class="ghost">Officer's view (demo)</button>
@@ -77,7 +80,7 @@
     <div class="actions"><button id="seed">Load sample reports</button><button id="clearboard" class="ghost">Clear all</button><button id="boardback" class="ghost">Back</button></div>
   </section>
 </main>
-<footer>This tool prepares a report. Officials decide what happens next. In danger, call 112 or 1098.</footer>
+<footer>This tool prepares a report. Officials decide what happens next. In danger, call 112 or 1098.<br><button id="install" class="ghost" hidden>Install app</button> <a href="privacy.html">Privacy and how it works</a> · Pilot version 11</footer>
 <script src="app.js"></script>
 </body>
 </html>

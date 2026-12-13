@@ -78,6 +78,10 @@ const STATUS = {
        'अधिकारी बच्चे तक पहुँच गए', 'अमान्य चिह्नित, समीक्षा में'],
 };
 
+// Pilot settings. Put a child-welfare contact's WhatsApp number (country code, digits only, e.g. 919876543210)
+// ONLY after they have agreed to receive reports. Leave empty otherwise: the button stays hidden.
+const CONFIG = { reportWhatsApp: '' };
+
 const $ = (id) => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let lang = 'ta', answers = [], busy = false, pending = null;
@@ -556,6 +560,8 @@ $('boardback').onclick = restart;
 $('off').onclick = showOfficial;
 $('back').onclick = () => { speechSynthesis.cancel(); $('official').hidden = true; $('report').hidden = false; };
 $('copy').onclick = copyReport;
+if (CONFIG.reportWhatsApp) $('sendpilot').hidden = false;
+$('sendpilot').onclick = () => window.open('https://wa.me/' + CONFIG.reportWhatsApp + '?text=' + encodeURIComponent(reportText()), '_blank');
 $('wa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(reportText()), '_blank');
 $('send').onclick = () => {
   const v = $('typed').value.trim();
@@ -576,3 +582,12 @@ setTimeout(checkVoice, 500);
 const recover = () => { busy = false; setStatus('Something went wrong. Tap the mic again, or call 112 / 1098.'); };
 window.addEventListener('error', recover);
 window.addEventListener('unhandledrejection', recover);
+
+// Installable app (works offline for the shell; voice itself needs internet)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('install').hidden = false; });
+$('install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('install').hidden = true; };
+const OFFLINE_MSG = 'No internet. Voice needs a connection. You can still call 112 or 1098 above.';
+window.addEventListener('offline', () => { $('alert').textContent = OFFLINE_MSG; $('alert').hidden = false; });
+window.addEventListener('online', () => { if ($('alert').textContent === OFFLINE_MSG) $('alert').hidden = true; });
